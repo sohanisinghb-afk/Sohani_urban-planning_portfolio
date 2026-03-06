@@ -1,0 +1,1327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sohani Singh Bhakta — Urban Planner</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,300;0,400;0,500;1,400&family=Clash+Display:wght@400;500;600;700&family=Cabinet+Grotesk:wght@400;500;700;800;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Mono:wght@300;400;500&family=Fraunces:ital,wght@0,700;0,900;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+:root {
+  --bg: #06080b;
+  --surface: #0c1118;
+  --surface2: #111923;
+  --border: rgba(255,255,255,0.07);
+  --border-bright: rgba(255,255,255,0.15);
+  --cyan: #00d9c0;
+  --amber: #f0a500;
+  --rose: #ff4f6d;
+  --text: #a8bdd0;
+  --text-bright: #ddeeff;
+  --text-dim: #3a5068;
+  --mono: 'DM Mono', monospace;
+  --head: 'Fraunces', serif;
+  --ui: 'Bebas Neue', sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.65;
+  cursor: crosshair;
+  overflow-x: hidden;
+}
+
+/* TOPOGRAPHIC PATTERN BG */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  opacity: 0.03;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='400'%3E%3Cpath d='M200 20 Q280 60 360 20 Q440 -20 400 60 Q360 140 300 100 Q240 60 200 100 Q160 140 100 100 Q40 60 0 120 Q-40 180 40 160 Q120 140 140 200 Q160 260 100 280 Q40 300 20 360 Q0 420 80 400 Q160 380 200 340 Q240 300 300 320 Q360 340 380 280 Q400 220 360 200 Q320 180 340 120 Q360 60 300 40 Q240 20 200 60' stroke='%2300d9c0' fill='none' stroke-width='0.5'/%3E%3Cpath d='M100 50 Q180 30 220 90 Q260 150 200 180 Q140 210 80 170 Q20 130 60 90 Q100 50 140 80' stroke='%2300d9c0' fill='none' stroke-width='0.4'/%3E%3C/svg%3E");
+  background-size: 600px 600px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* CUSTOM CURSOR */
+* { cursor: crosshair; }
+a, button { cursor: crosshair; }
+
+/* ===== NAV ===== */
+nav {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  z-index: 200;
+  height: 48px;
+  background: rgba(6,8,11,0.9);
+  backdrop-filter: blur(20px);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 28px;
+}
+
+.nav-id {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--ui);
+  font-size: 17px;
+  letter-spacing: 0.12em;
+  color: var(--text-bright);
+}
+
+.nav-ping {
+  position: relative;
+  width: 8px; height: 8px;
+}
+.nav-ping::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--cyan);
+  border-radius: 50%;
+  animation: pingpulse 2s ease-in-out infinite;
+}
+.nav-ping::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border: 1px solid var(--cyan);
+  border-radius: 50%;
+  animation: pingring 2s ease-in-out infinite;
+  opacity: 0;
+}
+@keyframes pingpulse { 0%,100%{opacity:1}50%{opacity:0.5} }
+@keyframes pingring { 0%{transform:scale(0.5);opacity:0.8}100%{transform:scale(2);opacity:0} }
+
+.nav-links {
+  list-style: none;
+  display: flex;
+  gap: 28px;
+}
+.nav-links a {
+  color: var(--text-dim);
+  text-decoration: none;
+  font-family: var(--ui);
+  font-size: 13px;
+  letter-spacing: 0.15em;
+  transition: color 0.2s;
+}
+.nav-links a:hover { color: var(--cyan); }
+
+.nav-coords {
+  font-size: 10px;
+  color: var(--text-dim);
+  letter-spacing: 0.08em;
+}
+
+/* ===== HERO ===== */
+#hero {
+  position: relative;
+  height: 100vh;
+  min-height: 600px;
+  overflow: hidden;
+}
+
+#hero-map {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.hero-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background:
+    radial-gradient(ellipse 70% 100% at 20% 80%, rgba(6,8,11,0.97) 0%, rgba(6,8,11,0.5) 60%, transparent 100%),
+    linear-gradient(to top, rgba(6,8,11,1) 0%, transparent 40%),
+    linear-gradient(to right, rgba(6,8,11,0.8) 0%, transparent 60%);
+}
+
+.hero-body {
+  position: absolute;
+  z-index: 3;
+  bottom: 72px;
+  left: 56px;
+  max-width: 720px;
+}
+
+.hero-eyebrow {
+  font-family: var(--ui);
+  font-size: 12px;
+  letter-spacing: 0.25em;
+  color: var(--cyan);
+  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.hero-eyebrow::before {
+  content: '';
+  display: block;
+  width: 28px; height: 1px;
+  background: var(--cyan);
+}
+
+.hero-name {
+  font-family: var(--head);
+  font-size: clamp(52px, 9vw, 100px);
+  font-weight: 900;
+  line-height: 0.88;
+  color: var(--text-bright);
+  margin-bottom: 6px;
+  letter-spacing: -0.03em;
+}
+
+.hero-name em {
+  font-style: italic;
+  color: var(--cyan);
+}
+
+.hero-sub {
+  font-family: var(--ui);
+  font-size: clamp(14px, 2.5vw, 22px);
+  letter-spacing: 0.2em;
+  color: var(--amber);
+  margin-bottom: 24px;
+}
+
+.hero-bio {
+  font-size: 12.5px;
+  color: var(--text);
+  max-width: 500px;
+  line-height: 1.9;
+  margin-bottom: 36px;
+}
+
+.hero-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 32px;
+}
+
+.htag {
+  padding: 5px 12px;
+  border: 1px solid rgba(0,217,192,0.25);
+  background: rgba(0,217,192,0.05);
+  color: var(--cyan);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  font-family: var(--ui);
+}
+
+.hero-btns {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.btn {
+  font-family: var(--ui);
+  font-size: 13px;
+  letter-spacing: 0.2em;
+  padding: 11px 26px;
+  text-decoration: none;
+  transition: all 0.25s;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  outline: none;
+}
+.btn-fill {
+  background: var(--cyan);
+  color: var(--bg);
+}
+.btn-fill:hover {
+  background: #fff;
+  box-shadow: 0 0 32px rgba(0,217,192,0.5);
+}
+.btn-ghost {
+  background: transparent;
+  color: var(--text-bright);
+  border: 1px solid var(--border-bright);
+}
+.btn-ghost:hover {
+  border-color: var(--cyan);
+  color: var(--cyan);
+}
+
+/* HUD decorations */
+.hud {
+  position: absolute;
+  z-index: 3;
+  font-family: var(--ui);
+  font-size: 10px;
+  letter-spacing: 0.15em;
+  color: var(--text-dim);
+}
+.hud-tl { top: 60px; left: 20px; border-top: 1px solid var(--cyan); border-left: 1px solid var(--cyan); padding: 6px 10px; }
+.hud-tr { top: 60px; right: 20px; border-top: 1px solid var(--cyan); border-right: 1px solid var(--cyan); padding: 6px 10px; text-align: right; }
+.hud-br { bottom: 20px; right: 20px; border-bottom: 1px solid rgba(0,217,192,0.3); border-right: 1px solid rgba(0,217,192,0.3); padding: 6px 10px; text-align: right; }
+
+/* ===== SCROLL DIVIDER ===== */
+.divider {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 0;
+}
+
+/* ===== SECTION BASE ===== */
+.sec { position: relative; z-index: 1; }
+.sec-inner {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 88px 48px;
+}
+
+.sec-label {
+  font-family: var(--ui);
+  font-size: 11px;
+  letter-spacing: 0.25em;
+  color: var(--cyan);
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sec-label::before { content: ''; width: 20px; height: 1px; background: var(--cyan); }
+
+.sec-title {
+  font-family: var(--head);
+  font-size: clamp(28px, 4vw, 48px);
+  font-weight: 900;
+  color: var(--text-bright);
+  line-height: 1;
+  margin-bottom: 52px;
+  letter-spacing: -0.02em;
+}
+
+/* ===== ABOUT ===== */
+#about { border-top: 1px solid var(--border); }
+
+.about-layout {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  gap: 72px;
+  align-items: start;
+}
+
+.about-text p {
+  color: var(--text);
+  margin-bottom: 18px;
+  line-height: 1.95;
+  font-size: 13px;
+}
+.about-text strong { color: var(--cyan); }
+
+/* STATS ROW */
+.stats-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border: 1px solid var(--border);
+  margin-top: 40px;
+}
+.stat {
+  padding: 24px 20px;
+  border-right: 1px solid var(--border);
+  position: relative;
+  overflow: hidden;
+}
+.stat:last-child { border-right: none; }
+.stat::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--cyan), transparent);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.4s;
+}
+.stat:hover::before { transform: scaleX(1); }
+.stat-n {
+  font-family: var(--head);
+  font-size: 38px;
+  font-weight: 900;
+  color: var(--cyan);
+  line-height: 1;
+  margin-bottom: 5px;
+}
+.stat-l {
+  font-family: var(--ui);
+  font-size: 10px;
+  letter-spacing: 0.15em;
+  color: var(--text-dim);
+}
+
+/* PROFILE PANEL */
+.profile-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  position: relative;
+  overflow: hidden;
+}
+.profile-panel::after {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--cyan), var(--amber), var(--rose));
+}
+.profile-top {
+  padding: 32px;
+  border-bottom: 1px solid var(--border);
+}
+.profile-avatar {
+  width: 64px; height: 64px;
+  background: linear-gradient(135deg, var(--cyan) 0%, var(--amber) 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--head);
+  font-size: 22px;
+  font-weight: 900;
+  color: var(--bg);
+  margin-bottom: 16px;
+  clip-path: polygon(10% 0%, 90% 0%, 100% 10%, 100% 90%, 90% 100%, 10% 100%, 0% 90%, 0% 10%);
+}
+.p-name {
+  font-family: var(--head);
+  font-size: 20px;
+  font-weight: 900;
+  color: var(--text-bright);
+  margin-bottom: 2px;
+}
+.p-title {
+  font-family: var(--ui);
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  color: var(--amber);
+  margin-bottom: 4px;
+}
+.p-inst {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+.profile-rows { padding: 20px 32px; }
+.prow {
+  display: flex;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 11.5px;
+  align-items: flex-start;
+}
+.prow:last-child { border-bottom: none; }
+.prow-icon {
+  color: var(--cyan);
+  min-width: 16px;
+  font-size: 13px;
+  margin-top: 1px;
+}
+.prow-val { color: var(--text); line-height: 1.5; }
+.prow-val a { color: var(--cyan); text-decoration: none; }
+
+/* CGPA badge */
+.cgpa-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  background: rgba(0,217,192,0.1);
+  border: 1px solid rgba(0,217,192,0.3);
+  color: var(--cyan);
+  font-family: var(--ui);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  margin-top: 6px;
+}
+
+/* ===== PROJECTS / MAP SECTION ===== */
+#projects { border-top: 1px solid var(--border); }
+
+.map-legend {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+  margin-bottom: 32px;
+}
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  font-family: var(--ui);
+  color: var(--text-dim);
+}
+.legend-dot {
+  width: 10px; height: 10px;
+  border-radius: 50%;
+}
+
+/* BIG MAP */
+#main-project-map {
+  width: 100%;
+  height: 420px;
+  border: 1px solid var(--border);
+  position: relative;
+  margin-bottom: 32px;
+}
+
+/* PROJECT CARDS */
+.projects-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 1px;
+  background: var(--border);
+  border: 1px solid var(--border);
+}
+
+.pcard {
+  background: var(--surface);
+  padding: 28px;
+  position: relative;
+  overflow: hidden;
+  transition: background 0.3s;
+}
+.pcard:hover { background: var(--surface2); }
+.pcard::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 3px;
+  background: var(--cyan);
+  transform: scaleY(0);
+  transform-origin: bottom;
+  transition: transform 0.35s cubic-bezier(0.4,0,0.2,1);
+}
+.pcard:hover::before { transform: scaleY(1); }
+.pcard.amber::before { background: var(--amber); }
+.pcard.rose::before { background: var(--rose); }
+
+.pcard-period {
+  font-family: var(--ui);
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  color: var(--text-dim);
+  margin-bottom: 8px;
+}
+.pcard-title {
+  font-family: var(--head);
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text-bright);
+  line-height: 1.25;
+  margin-bottom: 12px;
+}
+.pcard-desc {
+  font-size: 12px;
+  color: var(--text);
+  line-height: 1.85;
+  margin-bottom: 16px;
+}
+.pcard-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.ptag {
+  padding: 3px 9px;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  font-family: var(--ui);
+  border: 1px solid;
+}
+.ptag.c { color: var(--cyan); border-color: rgba(0,217,192,0.3); background: rgba(0,217,192,0.05); }
+.ptag.a { color: var(--amber); border-color: rgba(240,165,0,0.3); background: rgba(240,165,0,0.05); }
+.ptag.r { color: var(--rose); border-color: rgba(255,79,109,0.3); background: rgba(255,79,109,0.05); }
+
+/* ===== INTERNSHIPS ===== */
+#internships { border-top: 1px solid var(--border); }
+
+.timeline {
+  position: relative;
+  padding-left: 32px;
+}
+.timeline::before {
+  content: '';
+  position: absolute;
+  left: 5px; top: 8px; bottom: 8px;
+  width: 1px;
+  background: linear-gradient(to bottom, var(--cyan), var(--amber), transparent);
+}
+.titem {
+  position: relative;
+  margin-bottom: 36px;
+  padding: 24px 28px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  transition: border-color 0.2s;
+}
+.titem:hover { border-color: var(--border-bright); }
+.titem::before {
+  content: '';
+  position: absolute;
+  left: -36px;
+  top: 28px;
+  width: 10px; height: 10px;
+  border-radius: 50%;
+  background: var(--cyan);
+  border: 2px solid var(--bg);
+}
+.titem.amber::before { background: var(--amber); }
+.titem.pub::before { background: var(--rose); }
+
+.titem-period {
+  font-family: var(--ui);
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  color: var(--text-dim);
+  margin-bottom: 6px;
+}
+.titem-org {
+  font-family: var(--ui);
+  font-size: 11px;
+  letter-spacing: 0.15em;
+  color: var(--amber);
+  margin-bottom: 4px;
+}
+.titem-title {
+  font-family: var(--head);
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text-bright);
+  margin-bottom: 10px;
+  line-height: 1.2;
+}
+.titem-desc {
+  font-size: 12px;
+  color: var(--text);
+  line-height: 1.85;
+}
+
+/* ===== SKILLS ===== */
+#skills { border-top: 1px solid var(--border); }
+
+.skills-layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 56px;
+}
+
+.skill-cat-title {
+  font-family: var(--ui);
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  color: var(--amber);
+  margin-bottom: 18px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.sitem {
+  margin-bottom: 16px;
+}
+.sitem-head {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+.sitem-name { color: var(--text); }
+.sitem-pct { color: var(--text-dim); font-size: 10px; }
+.sbar {
+  height: 2px;
+  background: rgba(255,255,255,0.05);
+}
+.sfill {
+  height: 100%;
+  width: 0;
+  transition: width 1.4s cubic-bezier(0.4,0,0.2,1);
+}
+.sfill.c { background: linear-gradient(90deg, var(--cyan), rgba(0,217,192,0.4)); }
+.sfill.a { background: linear-gradient(90deg, var(--amber), rgba(240,165,0,0.4)); }
+
+/* TOOLS MOSAIC */
+.tools-mosaic {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1px;
+  background: var(--border);
+  border: 1px solid var(--border);
+  margin-top: 8px;
+}
+.tool-tile {
+  background: var(--surface);
+  padding: 16px 12px;
+  text-align: center;
+  transition: background 0.2s;
+}
+.tool-tile:hover { background: var(--surface2); }
+.tool-tile-icon { font-size: 18px; display: block; margin-bottom: 6px; }
+.tool-tile-name {
+  font-family: var(--ui);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  color: var(--text-dim);
+}
+
+/* COCURRICULUM */
+#activities { border-top: 1px solid var(--border); }
+
+.activities-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 1px;
+  background: var(--border);
+  border: 1px solid var(--border);
+}
+.act-card {
+  background: var(--surface);
+  padding: 24px;
+  position: relative;
+  overflow: hidden;
+  transition: background 0.2s;
+}
+.act-card:hover { background: var(--surface2); }
+.act-icon {
+  font-size: 22px;
+  margin-bottom: 10px;
+  display: block;
+}
+.act-title {
+  font-family: var(--head);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-bright);
+  line-height: 1.3;
+  margin-bottom: 4px;
+}
+.act-detail {
+  font-size: 11px;
+  color: var(--text-dim);
+  line-height: 1.6;
+}
+
+/* ===== FOOTER ===== */
+footer {
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  position: relative;
+  z-index: 1;
+}
+.footer-inner {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 28px 48px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.footer-brand {
+  font-family: var(--head);
+  font-size: 18px;
+  font-weight: 900;
+  color: var(--text-bright);
+}
+.footer-links {
+  display: flex;
+  gap: 24px;
+}
+.footer-links a {
+  font-family: var(--ui);
+  font-size: 11px;
+  letter-spacing: 0.15em;
+  color: var(--text-dim);
+  text-decoration: none;
+  transition: color 0.2s;
+}
+.footer-links a:hover { color: var(--cyan); }
+.footer-copy {
+  font-size: 10px;
+  color: var(--text-dim);
+}
+
+/* ===== LEAFLET OVERRIDES ===== */
+.leaflet-control-zoom,
+.leaflet-control-attribution { display: none !important; }
+
+.map-popup .leaflet-popup-content-wrapper {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 0;
+  color: var(--text-bright);
+  font-family: var(--mono);
+  font-size: 12px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+}
+.map-popup .leaflet-popup-tip { background: var(--surface2); }
+
+/* ===== ANIMATIONS ===== */
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(24px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.fu { animation: fadeUp 0.9s ease both; }
+.fu1 { animation-delay: 0.05s; }
+.fu2 { animation-delay: 0.2s; }
+.fu3 { animation-delay: 0.35s; }
+.fu4 { animation-delay: 0.5s; }
+.fu5 { animation-delay: 0.65s; }
+
+/* ===== RESPONSIVE ===== */
+@media (max-width: 900px) {
+  .about-layout, .skills-layout { grid-template-columns: 1fr; gap: 40px; }
+  .stats-row { grid-template-columns: 1fr 1fr; }
+  .hero-body { left: 24px; right: 24px; }
+  .sec-inner { padding: 64px 24px; }
+  nav { padding: 0 16px; }
+  .nav-coords { display: none; }
+  .tools-mosaic { grid-template-columns: repeat(3, 1fr); }
+}
+</style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav>
+  <div class="nav-id">
+    <div class="nav-ping"></div>
+    SOHANI SINGH BHAKTA
+  </div>
+  <ul class="nav-links">
+    <li><a href="#about">About</a></li>
+    <li><a href="#projects">Projects</a></li>
+    <li><a href="#internships">Experience</a></li>
+    <li><a href="#skills">Skills</a></li>
+    <li><a href="#activities">Activities</a></li>
+  </ul>
+  <div class="nav-coords">23.2599°N · 77.4126°E</div>
+</nav>
+
+<!-- ===== HERO ===== -->
+<section id="hero">
+  <div id="hero-map"></div>
+  <div class="hero-vignette"></div>
+
+  <div class="hud hud-tl">MANIT BHOPAL · B.PLANNING · 2023–27</div>
+  <div class="hud hud-tr">CGPA 8.22 · SCGPA 8.8<br>SEEKING INTERNSHIP</div>
+  <div class="hud hud-br">LAT 23.2599° · LNG 77.4126°<br>MADHYA PRADESH · INDIA</div>
+
+  <div class="hero-body">
+    <div class="hero-eyebrow fu fu1">Urban Planner · GIS Analyst · Climate Researcher</div>
+    <h1 class="hero-name fu fu2">Sohani<br><em>Singh Bhakta</em></h1>
+    <div class="hero-sub fu fu3">Third Year · Bachelor of Planning</div>
+    <p class="hero-bio fu fu4">
+      I map cities, read communities, and translate data into spatial decisions.
+      From GIS-based mobility studies at Kashi Vishwanath Temple to climate variability
+      analysis for the Godavari Basin — I build plans that ground policy in place.
+    </p>
+    <div class="hero-tags fu fu4">
+      <span class="htag">ArcGIS / QGIS</span>
+      <span class="htag">Land Use Planning</span>
+      <span class="htag">Climate Resilience</span>
+      <span class="htag">URDPFI Guidelines</span>
+      <span class="htag">Remote Sensing</span>
+      <span class="htag">Published Author</span>
+    </div>
+    <div class="hero-btns fu fu5">
+      <a href="#projects" class="btn btn-fill">▶ View Projects</a>
+      <a href="#internships" class="btn btn-ghost">Experience</a>
+      <a href="mailto:sohanisinghb21@gmail.com" class="btn btn-ghost">✉ Contact</a>
+    </div>
+  </div>
+</section>
+
+<!-- ===== ABOUT ===== -->
+<section id="about" class="sec">
+  <div class="sec-inner">
+    <div class="sec-label">01 / About</div>
+    <h2 class="sec-title">Who I Am</h2>
+    <div class="about-layout">
+      <div>
+        <div class="about-text">
+          <p>
+            I'm <strong>Sohani Singh Bhakta</strong>, a third-year planning student at
+            <strong>Maulana Azad National Institute of Technology, Bhopal</strong>. My work sits at
+            the intersection of spatial analysis, climate resilience, and community-centered design.
+          </p>
+          <p>
+            I've worked with <strong>Smart City Varanasi</strong>, the <strong>Varanasi Development Authority</strong>,
+            <strong>IIPA</strong> on climate-smart governance, and <strong>IIT Hyderabad</strong> on Godavari River
+            Basin climate variability — each experience sharpening how I read a city through its data.
+          </p>
+          <p>
+            Beyond coursework, I'm a <strong>published author</strong> (Bloomsbury, 2025), a
+            <strong>Hoverpod Competition winner at IIT Kharagpur</strong>, and a presenter at
+            Vision Zero Summit 2025. I believe planning is ultimately about people — maps are just
+            how we listen at scale.
+          </p>
+        </div>
+        <div class="stats-row">
+          <div class="stat">
+            <div class="stat-n">8.22</div>
+            <div class="stat-l">CGPA</div>
+          </div>
+          <div class="stat">
+            <div class="stat-n">5+</div>
+            <div class="stat-l">Studio Projects</div>
+          </div>
+          <div class="stat">
+            <div class="stat-n">2</div>
+            <div class="stat-l">Internships</div>
+          </div>
+          <div class="stat">
+            <div class="stat-n">1</div>
+            <div class="stat-l">Publication</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="profile-panel">
+        <div class="profile-top">
+          <div class="profile-avatar">SSB</div>
+          <div class="p-name">Sohani Singh Bhakta</div>
+          <div class="p-title">Urban Planner · GIS Analyst</div>
+          <div class="p-inst">MANIT Bhopal, 2023–2027</div>
+          <div class="cgpa-badge">◈ CGPA 8.22 · SCGPA 8.8</div>
+        </div>
+        <div class="profile-rows">
+          <div class="prow">
+            <span class="prow-icon">📍</span>
+            <span class="prow-val">Bhopal, Madhya Pradesh, India</span>
+          </div>
+          <div class="prow">
+            <span class="prow-icon">📞</span>
+            <span class="prow-val">+91 9502249564</span>
+          </div>
+          <div class="prow">
+            <span class="prow-icon">✉</span>
+            <span class="prow-val"><a href="mailto:sohanisinghb21@gmail.com">sohanisinghb21@gmail.com</a></span>
+          </div>
+          <div class="prow">
+            <span class="prow-icon">🗺️</span>
+            <span class="prow-val">ArcGIS · QGIS · Google Earth Engine</span>
+          </div>
+          <div class="prow">
+            <span class="prow-icon">🎓</span>
+            <span class="prow-val">B.Planning · MANIT Bhopal<br>HSC 90.4% · SSC 82.4%</span>
+          </div>
+          <div class="prow">
+            <span class="prow-icon">📖</span>
+            <span class="prow-val">Published — Bloomsbury, 2025<br>Urban Resilience & Mobility</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== PROJECTS ===== -->
+<section id="projects" class="sec">
+  <div class="sec-inner">
+    <div class="sec-label">02 / Projects</div>
+    <h2 class="sec-title">Academic Work</h2>
+
+    <!-- LEGEND -->
+    <div class="map-legend">
+      <div class="legend-item"><div class="legend-dot" style="background:#00d9c0"></div>Urban Survey / Land Use</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#f0a500"></div>Mobility / Transportation</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#ff4f6d"></div>Neighbourhood / Design</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#a78bfa"></div>Campus / Institutional</div>
+    </div>
+
+    <!-- MAIN MAP -->
+    <div id="main-project-map"></div>
+
+    <!-- PROJECT CARDS -->
+    <div class="projects-grid">
+
+      <div class="pcard">
+        <div class="pcard-period">JAN – MAY 2024 · STUDIO 2</div>
+        <div class="pcard-title">Urban Village Survey — Barkheda Pathania</div>
+        <p class="pcard-desc">Detailed analysis of urban dynamics using field surveys and legal frameworks. Proposed development strategies aligned with URDPFI Guidelines under Prof. Krishna Kumar Dhote.</p>
+        <div class="pcard-tags">
+          <span class="ptag c">Field Survey</span>
+          <span class="ptag c">URDPFI</span>
+          <span class="ptag c">Land Use</span>
+        </div>
+      </div>
+
+      <div class="pcard amber">
+        <div class="pcard-period">AUG – NOV 2024 · STUDIO 3</div>
+        <div class="pcard-title">Neighbourhood Site Proposal — Smart 10Ha Zone</div>
+        <p class="pcard-desc">Planned a 10-hectare smart neighbourhood with diverse housing typologies and amenities. Detailed design developed for a 3-hectare zone using URDPFI Guidelines.</p>
+        <div class="pcard-tags">
+          <span class="ptag a">Urban Design</span>
+          <span class="ptag a">URDPFI</span>
+          <span class="ptag a">Housing</span>
+        </div>
+      </div>
+
+      <div class="pcard amber">
+        <div class="pcard-period">AUG – NOV 2024 · TRANSPORTATION</div>
+        <div class="pcard-title">DB Mall Transportation Survey</div>
+        <p class="pcard-desc">Conducted transportation survey at DB Mall, Bhopal. Proposed rotary designs and traffic intervention strategies to address congestion at a major commercial node.</p>
+        <div class="pcard-tags">
+          <span class="ptag a">Traffic Survey</span>
+          <span class="ptag a">Rotary Design</span>
+          <span class="ptag a">Bhopal</span>
+        </div>
+      </div>
+
+      <div class="pcard">
+        <div class="pcard-period">JAN – APR 2025 · STUDIO 4</div>
+        <div class="pcard-title">Kashi Vishwanath Temple Mobility Plan</div>
+        <p class="pcard-desc">Led a GIS-based mobility study around the Kashi Vishwanath Temple. Collaborated with Smart City Varanasi, VDA, and the Temple Trust to propose a comprehensive mobility plan.</p>
+        <div class="pcard-tags">
+          <span class="ptag c">GIS Analysis</span>
+          <span class="ptag c">Mobility Plan</span>
+          <span class="ptag c">Varanasi</span>
+        </div>
+      </div>
+
+      <div class="pcard rose">
+        <div class="pcard-period">AUG – NOV 2025 · STUDIO 5</div>
+        <div class="pcard-title">Zonal Plan — MANIT Campus</div>
+        <p class="pcard-desc">Used GIS and URDPFI planning standards to evaluate spatial distribution across MANIT campus. Identified gaps and proposed zone-wise planning interventions for academic, residential, and recreational areas.</p>
+        <div class="pcard-tags">
+          <span class="ptag r">Zonal Planning</span>
+          <span class="ptag r">GIS</span>
+          <span class="ptag r">Campus</span>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- ===== INTERNSHIPS ===== -->
+<section id="internships" class="sec">
+  <div class="sec-inner">
+    <div class="sec-label">03 / Experience</div>
+    <h2 class="sec-title">Internships & Certifications</h2>
+
+    <div class="timeline">
+
+      <div class="titem pub">
+        <div class="titem-period">2025 · PUBLICATION</div>
+        <div class="titem-org">Bloomsbury Publishing</div>
+        <div class="titem-title">Walkability at Kaliyasot Dam: An Approach Towards Age-Friendly Environment</div>
+        <p class="titem-desc">
+          Co-authored a peer-reviewed book chapter in <em>Urban Resilience and Mobility: Building Safe, Sustainable, and Adaptive Cities</em>. Examined walkability and accessibility at Kaliyasot Dam — focusing on pedestrian infrastructure, safety, lighting, and environmental conditions to support age-friendly inclusive public space design.
+        </p>
+      </div>
+
+      <div class="titem amber">
+        <div class="titem-period">AUG – NOV 2025</div>
+        <div class="titem-org">IIT Hyderabad — Centre for Godavari River Basin Management Studies</div>
+        <div class="titem-title">Research Intern — Climate & Agriculture</div>
+        <p class="titem-desc">
+          Analyzed climate variability in the Godavari Basin using NDVI, rainfall, and temperature datasets. Applied Mann-Kendall trend analysis and Sen's slope estimation to assess agricultural sustainability under changing climate conditions.
+        </p>
+      </div>
+
+      <div class="titem">
+        <div class="titem-period">JAN – MAR 2025</div>
+        <div class="titem-org">Indian Institute of Public Administration (IIPA)</div>
+        <div class="titem-title">Intern — Climate-Smart Governance</div>
+        <p class="titem-desc">
+          Assessed climate-smart governance across Madhya Pradesh Urban Local Bodies through field surveys, in-depth interviews, and focus group discussions. Identified best practices and future priorities for urban climate governance.
+        </p>
+      </div>
+
+      <div class="titem">
+        <div class="titem-period">DEC 2024 · CERTIFICATION</div>
+        <div class="titem-org">UN-Habitat</div>
+        <div class="titem-title">Cities & Climate Change</div>
+        <p class="titem-desc">
+          Gained expertise in urban climate resilience frameworks; analyzed climate impacts and sustainable urban planning solutions through this UN-Habitat certified programme.
+        </p>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- ===== SKILLS ===== -->
+<section id="skills" class="sec">
+  <div class="sec-inner">
+    <div class="sec-label">04 / Skills</div>
+    <h2 class="sec-title">Capabilities</h2>
+
+    <div class="skills-layout">
+      <div>
+        <div class="skill-cat-title">GIS & SPATIAL TOOLS</div>
+        <div class="sitem">
+          <div class="sitem-head"><span class="sitem-name">ArcGIS / QGIS</span><span class="sitem-pct">85%</span></div>
+          <div class="sbar"><div class="sfill c" data-w="85"></div></div>
+        </div>
+        <div class="sitem">
+          <div class="sitem-head"><span class="sitem-name">Google Earth Engine</span><span class="sitem-pct">70%</span></div>
+          <div class="sbar"><div class="sfill c" data-w="70"></div></div>
+        </div>
+        <div class="sitem">
+          <div class="sitem-head"><span class="sitem-name">Google Earth</span><span class="sitem-pct">80%</span></div>
+          <div class="sbar"><div class="sfill c" data-w="80"></div></div>
+        </div>
+        <div class="sitem">
+          <div class="sitem-head"><span class="sitem-name">Remote Sensing / NDVI</span><span class="sitem-pct">65%</span></div>
+          <div class="sbar"><div class="sfill c" data-w="65"></div></div>
+        </div>
+
+        <div class="skill-cat-title" style="margin-top:28px">PLANNING KNOWLEDGE</div>
+        <div class="sitem">
+          <div class="sitem-head"><span class="sitem-name">URDPFI Guidelines</span><span class="sitem-pct">80%</span></div>
+          <div class="sbar"><div class="sfill c" data-w="80"></div></div>
+        </div>
+        <div class="sitem">
+          <div class="sitem-head"><span class="sitem-name">Land Use & Zoning</span><span class="sitem-pct">78%</span></div>
+          <div class="sbar"><div class="sfill c" data-w="78"></div></div>
+        </div>
+        <div class="sitem">
+          <div class="sitem-head"><span class="sitem-name">Climate Resilience Planning</span><span class="sitem-pct">72%</span></div>
+          <div class="sbar"><div class="sfill c" data-w="72"></div></div>
+        </div>
+        <div class="sitem">
+          <div class="sitem-head"><span class="sitem-name">Mobility & Transportation</span><span class="sitem-pct">75%</span></div>
+          <div class="sbar"><div class="sfill c" data-w="75"></div></div>
+        </div>
+      </div>
+
+      <div>
+        <div class="skill-cat-title">DESIGN & PRODUCTION</div>
+        <div class="sitem">
+          <div class="sitem-head"><span class="sitem-name">AutoCAD</span><span class="sitem-pct">70%</span></div>
+          <div class="sbar"><div class="sfill a" data-w="70"></div></div>
+        </div>
+        <div class="sitem">
+          <div class="sitem-head"><span class="sitem-name">Canva</span><span class="sitem-pct">80%</span></div>
+          <div class="sbar"><div class="sfill a" data-w="80"></div></div>
+        </div>
+        <div class="sitem">
+          <div class="sitem-head"><span class="sitem-name">DaVinci Resolve</span><span class="sitem-pct">65%</span></div>
+          <div class="sbar"><div class="sfill a" data-w="65"></div></div>
+        </div>
+        <div class="sitem">
+          <div class="sitem-head"><span class="sitem-name">PowerPoint / Word</span><span class="sitem-pct">88%</span></div>
+          <div class="sbar"><div class="sfill a" data-w="88"></div></div>
+        </div>
+        <div class="sitem">
+          <div class="sitem-head"><span class="sitem-name">Excel / SPSS</span><span class="sitem-pct">60%</span></div>
+          <div class="sbar"><div class="sfill a" data-w="60"></div></div>
+        </div>
+
+        <div class="skill-cat-title" style="margin-top:28px">TOOLS</div>
+        <div class="tools-mosaic">
+          <div class="tool-tile"><span class="tool-tile-icon">🗺️</span><div class="tool-tile-name">ArcGIS</div></div>
+          <div class="tool-tile"><span class="tool-tile-icon">🌍</span><div class="tool-tile-name">QGIS</div></div>
+          <div class="tool-tile"><span class="tool-tile-icon">🛰️</span><div class="tool-tile-name">GEE</div></div>
+          <div class="tool-tile"><span class="tool-tile-icon">📐</span><div class="tool-tile-name">AutoCAD</div></div>
+          <div class="tool-tile"><span class="tool-tile-icon">🎨</span><div class="tool-tile-name">Canva</div></div>
+          <div class="tool-tile"><span class="tool-tile-icon">🎬</span><div class="tool-tile-name">DaVinci</div></div>
+          <div class="tool-tile"><span class="tool-tile-icon">📊</span><div class="tool-tile-name">Excel</div></div>
+          <div class="tool-tile"><span class="tool-tile-icon">📈</span><div class="tool-tile-name">SPSS</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== ACTIVITIES ===== -->
+<section id="activities" class="sec">
+  <div class="sec-inner">
+    <div class="sec-label">05 / Co-Curricular</div>
+    <h2 class="sec-title">Beyond the Studio</h2>
+    <div class="activities-grid">
+      <div class="act-card">
+        <span class="act-icon">🏆</span>
+        <div class="act-title">Runner Up — CrossHead</div>
+        <div class="act-detail">Nosplan Annual Convention 2026</div>
+      </div>
+      <div class="act-card">
+        <span class="act-icon">🥇</span>
+        <div class="act-title">Winner — Hoverpod Competition</div>
+        <div class="act-detail">IIT Kharagpur · 2024</div>
+      </div>
+      <div class="act-card">
+        <span class="act-icon">🎤</span>
+        <div class="act-title">Presenter</div>
+        <div class="act-detail">Vision Zero Summit 2025 · Bhopal</div>
+      </div>
+      <div class="act-card">
+        <span class="act-icon">🏛️</span>
+        <div class="act-title">Participant — Prajatantra</div>
+        <div class="act-detail">Democracy & Governance Forum · 2024</div>
+      </div>
+      <div class="act-card">
+        <span class="act-icon">💛</span>
+        <div class="act-title">Volunteer</div>
+        <div class="act-detail">Muskurahat Foundation</div>
+      </div>
+      <div class="act-card">
+        <span class="act-icon">🏘️</span>
+        <div class="act-title">Housing Research Volunteer</div>
+        <div class="act-detail">"What has Bhopal done to house its poor?" · INHAF 2025</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- FOOTER -->
+<footer>
+  <div class="footer-inner">
+    <div class="footer-brand">Sohani Singh Bhakta</div>
+    <div class="footer-links">
+      <a href="mailto:sohanisinghb21@gmail.com">sohanisinghb21@gmail.com</a>
+      <a href="tel:+919502249564">+91 9502249564</a>
+      <a href="#hero">↑ Back to Top</a>
+    </div>
+    <div class="footer-copy">B.Planning · MANIT Bhopal · 2023–2027</div>
+  </div>
+</footer>
+
+<script>
+// =============================================
+// HERO MAP — Bhopal
+// =============================================
+const heroMap = L.map('hero-map', {
+  center: [23.2599, 77.4126],
+  zoom: 13,
+  zoomControl: false,
+  scrollWheelZoom: false,
+  dragging: false,
+  doubleClickZoom: false,
+  attributionControl: false
+});
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19 }).addTo(heroMap);
+
+// MANIT marker
+const icon = (color) => L.divIcon({
+  html: `<div style="width:12px;height:12px;border-radius:50%;background:${color};border:2px solid #06080b;box-shadow:0 0 12px ${color}"></div>`,
+  className: '',
+  iconAnchor: [6,6]
+});
+L.marker([23.2132, 77.3969], { icon: icon('#00d9c0') })
+  .addTo(heroMap)
+  .bindPopup('<b>MANIT Bhopal</b><br>Home Campus', { className: 'map-popup' });
+
+// =============================================
+// PROJECT MAP — Multi-city
+// =============================================
+const projMap = L.map('main-project-map', {
+  center: [23.8, 79.5],
+  zoom: 5,
+  zoomControl: true,
+  scrollWheelZoom: false,
+  attributionControl: false
+});
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19 }).addTo(projMap);
+
+const projects = [
+  {
+    lat: 23.195, lng: 77.425,
+    color: '#00d9c0',
+    title: 'Barkheda Pathania — Urban Village Survey',
+    detail: 'Studio 2 · Jan–May 2024 · URDPFI Land Use Analysis'
+  },
+  {
+    lat: 23.230, lng: 77.435,
+    color: '#ff4f6d',
+    title: 'DB Mall — Transportation Survey',
+    detail: 'Studio 3 · Aug–Nov 2024 · Rotary & Traffic Interventions'
+  },
+  {
+    lat: 23.220, lng: 77.440,
+    color: '#ff4f6d',
+    title: 'Neighbourhood Proposal — Smart Zone',
+    detail: 'Studio 3 · Jul–Dec 2024 · 10Ha Smart Neighbourhood'
+  },
+  {
+    lat: 25.3176, lng: 83.0062,
+    color: '#f0a500',
+    title: 'Kashi Vishwanath Temple Mobility Plan',
+    detail: 'Studio 4 · Jan–Apr 2025 · Smart City Varanasi Collaboration'
+  },
+  {
+    lat: 23.2132, lng: 77.3969,
+    color: '#a78bfa',
+    title: 'MANIT Zonal Plan',
+    detail: 'Studio 5 · Aug–Nov 2025 · Campus Planning with GIS'
+  },
+  {
+    lat: 23.180, lng: 77.378,
+    color: '#00d9c0',
+    title: 'Kaliyasot Dam — Walkability Study',
+    detail: 'Publication 2025 · Bloomsbury · Age-Friendly Environment'
+  },
+  {
+    lat: 17.3850, lng: 78.4867,
+    color: '#f0a500',
+    title: 'IIT Hyderabad — Godavari Basin Climate Study',
+    detail: 'Internship · May–Jul 2025 · NDVI · Mann-Kendall Analysis'
+  },
+  {
+    lat: 23.2599, lng: 77.4126,
+    color: '#00d9c0',
+    title: 'IIPA — Climate-Smart Governance (MP ULBs)',
+    detail: 'Internship · Jan–Mar 2025 · Field Surveys Across MP'
+  },
+];
+
+projects.forEach(p => {
+  const marker = L.circleMarker([p.lat, p.lng], {
+    radius: 7,
+    fillColor: p.color,
+    color: p.color,
+    weight: 2,
+    opacity: 1,
+    fillOpacity: 0.75
+  }).addTo(projMap);
+
+  marker.bindPopup(
+    `<div style="font-family:'DM Mono',monospace;font-size:12px;line-height:1.6">
+      <div style="color:#ddeeff;font-weight:600;margin-bottom:4px">${p.title}</div>
+      <div style="color:#a8bdd0;font-size:11px">${p.detail}</div>
+    </div>`,
+    { className: 'map-popup', maxWidth: 260 }
+  );
+
+  marker.on('mouseover', function() { this.openPopup(); });
+});
+
+// =============================================
+// SKILL BAR ANIMATION
+// =============================================
+const skillObs = new IntersectionObserver((entries) => {
+  entries.forEach(e => {
+    if (e.isIntersecting) {
+      document.querySelectorAll('.sfill').forEach(b => {
+        b.style.width = b.getAttribute('data-w') + '%';
+      });
+      skillObs.disconnect();
+    }
+  });
+}, { threshold: 0.2 });
+
+const skillSec = document.getElementById('skills');
+if (skillSec) skillObs.observe(skillSec);
+</script>
+</body>
+</html>
